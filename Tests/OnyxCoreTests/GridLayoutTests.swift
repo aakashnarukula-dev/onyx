@@ -7,18 +7,38 @@ struct GridLayoutTests {
         #expect(GridLayout.columns(for: 0) == [])
         #expect(GridLayout.columns(for: 1) == [1])
         #expect(GridLayout.columns(for: 2) == [1, 1])
-        #expect(GridLayout.columns(for: 3) == [2, 1])
-        #expect(GridLayout.columns(for: 4) == [2, 2])
+        #expect(GridLayout.columns(for: 3) == [1, 1, 1])
+        #expect(GridLayout.columns(for: 4) == [2, 1, 1])
         #expect(GridLayout.columns(for: 5) == [2, 2, 1])
         #expect(GridLayout.columns(for: 6) == [2, 2, 2])
         #expect(GridLayout.columns(for: 7) == [2, 2, 2])
     }
 
     @Test func threeFrames() {
-        let f = GridLayout.frames(count: 3, in: CGRect(x: 0, y: 0, width: 1000, height: 600), gap: 0)
-        #expect(f[0] == CGRect(x: 0, y: 300, width: 500, height: 300))
-        #expect(f[1] == CGRect(x: 0, y: 0, width: 500, height: 300))
-        #expect(f[2] == CGRect(x: 500, y: 0, width: 500, height: 600))
+        let f = GridLayout.frames(count: 3, in: CGRect(x: 0, y: 0, width: 900, height: 600), gap: 0)
+        for i in 0..<3 {
+            #expect(f[i] == CGRect(x: i * 300, y: 0, width: 300, height: 600))
+        }
+    }
+
+    @Test func addingPanesKeepsTopRowAndFillsBelowFromLeft() {
+        var order: [Int] = []
+        let expected = [[1], [1, 2], [1, 2, 3], [1, 4, 2, 3], [1, 4, 2, 5, 3], [1, 4, 2, 5, 3, 6]]
+        for count in 1...6 {
+            order.insert(count, at: GridLayout.insertionIndex(for: count))
+            #expect(order == expected[count - 1])
+            let frames = GridLayout.frames(count: count, in: CGRect(x: 0, y: 0, width: 900, height: 600), gap: 0)
+            for pane in 1...min(count, 3) {
+                let frame = frames[order.firstIndex(of: pane)!]
+                #expect(frame.maxY == 600)
+                if count >= 3 { #expect(frame.minX == CGFloat((pane - 1) * 300)) }
+            }
+            if count >= 4 {
+                let top = frames[order.firstIndex(of: count - 3)!]
+                let bottom = frames[order.firstIndex(of: count)!]
+                #expect(bottom.minX == top.minX && bottom.maxY == top.minY)
+            }
+        }
     }
 
     @Test func gapSubtractsBetweenPanes() {
@@ -78,7 +98,7 @@ struct PaneMoveTests {
     }
 
     @Test func everyDropKeepsAllPanesAndAtMostTwoRows() {
-        for columns in [[1], [1, 1], [2], [2, 1], [1, 2], [2, 2], [2, 2, 1], [2, 2, 2]] {
+        for columns in [[1], [1, 1], [1, 1, 1], [2], [2, 1], [1, 2], [2, 1, 1], [2, 2], [2, 2, 1], [2, 2, 2]] {
             let count = columns.reduce(0, +)
             for from in 0..<count {
                 for target in 0..<count {
@@ -105,7 +125,8 @@ struct PaneMoveTests {
     }
 
     @Test func slotUnderPoint() {
-        let f = GridLayout.frames(count: 3, in: CGRect(x: 0, y: 0, width: 1000, height: 600), gap: 1)
+        let f = GridLayout.frames(columns: [2, 1], widths: nil, heights: nil,
+                                  in: CGRect(x: 0, y: 0, width: 1000, height: 600), gap: 1)
         #expect(GridLayout.slot(at: CGPoint(x: 100, y: 500), in: f) == 0)
         #expect(GridLayout.slot(at: CGPoint(x: 100, y: 100), in: f) == 1)
         #expect(GridLayout.slot(at: CGPoint(x: 900, y: 300), in: f) == 2)

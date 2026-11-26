@@ -57,6 +57,7 @@ enum DebugHooks {
                 if parts.count == 2 { app.grabPane(parts[0], over: parts[1]) }
             case "u": app.releasePane()
             case "h": app.checkPaneDrag()
+            case "l": app.checkPaneLayout()
             case "F":  // switch to Finder, so Onyx is in the background
                 NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate()
             case "C":  // C<pane>: one click in the middle of pane <pane>'s terminal, through the window
@@ -84,7 +85,7 @@ enum DebugHooks {
             case "W": if let k = Int(step.dropFirst()) { app.scrollUp(pane: k) }
             default: break
             }
-            let delay = step == "h" ? 12 : step == "s" ? 0.2 : step == "P" ? 10 : 0.8
+            let delay = step == "h" ? 12 : step == "l" ? 6 : step == "s" ? 0.2 : step == "P" ? 10 : 0.8
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: next)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: next)
@@ -92,6 +93,55 @@ enum DebugHooks {
 }
 
 extension AppDelegate {
+    /// Exercise the actual Command-N menu action while preserving every live terminal.
+    func checkPaneLayout() {
+        Task { @MainActor in
+            guard let controller = windowControllers.last, controller.panes.count == 1 else {
+                preconditionFailure("Layout check needs one test pane")
+            }
+            let dir = DebugHooks.env["ONYX_SNAPSHOT"] ?? ""
+            var created = controller.panes
+            for count in 2...7 {
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
+                                            timestamp: 0, windowNumber: controller.window!.windowNumber,
+                                            context: nil, characters: "n", charactersIgnoringModifiers: "n",
+                                            isARepeat: false, keyCode: 45)!
+                precondition(NSApp.mainMenu?.performKeyEquivalent(with: event) == true,
+                             "Command-N must invoke the New Terminal menu item")
+                try? await Task.sleep(for: .milliseconds(300))
+                if count == 7 {
+                    precondition(windowControllers.count == 2 && windowControllers.last?.panes.count == 1,
+                                 "Only the seventh terminal opens a second window")
+                    break
+                }
+                precondition(windowControllers.count == 1 && controller.panes.count == count,
+                             "The first six terminals must share one window")
+                created.append(controller.focused!)
+                let expected = count <= 3 ? created : (0..<3).flatMap { column in
+                    column + 3 < count ? [created[column], created[column + 3]] : [created[column]]
+                }
+                precondition(controller.panes == expected, "New panes must fill below the top row from left to right")
+                precondition(controller.grid.columnCounts == GridLayout.columns(for: count), "Default column counts")
+                let top = created.prefix(3)
+                precondition(top.allSatisfy { $0.frame.maxY == created[0].frame.maxY }, "Top row stays at the top")
+                if count >= 3 {
+                    precondition(created[0].frame.maxX < created[1].frame.minX
+                                 && created[1].frame.maxX < created[2].frame.minX, "Three top panes sit side by side")
+                }
+                if count >= 4 {
+                    for i in 3..<count {
+                        precondition(created[i].frame.minX == created[i - 3].frame.minX
+                                     && created[i].frame.maxY < created[i - 3].frame.minY,
+                                     "Each new lower pane sits below its original top pane")
+                    }
+                }
+                precondition(created.allSatisfy { $0.terminal.process.running }, "Reflow must keep every shell alive")
+                snapshot(to: dir, step: 200 + count)
+            }
+            report(dir, "PASS: Command-N creates three columns, fills panes 4–6 below left to right, preserves live shells, opens a new window only for pane 7")
+        }
+    }
+
     /// Real-CLI regression: validate identities observed over the PTY, not just restored state.
     func checkCodexSessions(_ dir: String) {
         guard let expected = DebugHooks.env["ONYX_EXPECT_CODEX_IDS"]?.split(separator: ",").map(String.init) else {
@@ -381,6 +431,7 @@ extension AppDelegate {
 
         // Three-pane geometry: crossing content and returning onto a lower header reorders.
         source.addPane(assistant: settings.assistant)
+        source.grid.restoreColumns([2, 1])  // Explicit custom stack, independent of the default layout.
         await pause()
         let third = source.panes[2]
         let threeGrab = headerPoint()

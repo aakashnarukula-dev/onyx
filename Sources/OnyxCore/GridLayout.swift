@@ -4,14 +4,17 @@ import CoreGraphics
 public enum GridLayout {
     public static let maxPanes = 6
 
-    /// Panes per column, left to right. 1–2 panes sit side by side; from 3 on,
-    /// columns hold 2 stacked panes and an odd last pane gets a full-height column.
+    /// Fill three columns before stacking a second row, from left to right.
     public static func columns(for n: Int) -> [Int] {
         let n = min(max(n, 0), maxPanes)
-        if n <= 2 { return Array(repeating: 1, count: n) }
-        var cols = Array(repeating: 2, count: n / 2)
-        if n % 2 == 1 { cols.append(1) }
-        return cols
+        return (0..<min(n, 3)).map { $0 < n - 3 ? 2 : 1 }
+    }
+
+    /// Column-major slot for the newest pane at the resulting pane count.
+    /// Panes 4, 5 and 6 go below the first, second and third top-row panes.
+    public static func insertionIndex(for count: Int) -> Int {
+        let n = min(max(count, 1), maxPanes)
+        return n <= 3 ? n - 1 : 2 * (n - 3) - 1
     }
 
     /// Equal-split frames in pane order (column-major, top pane first in each

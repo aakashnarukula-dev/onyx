@@ -206,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
         controllers.append(c)
         c.showWindow(nil)
         let panes = saved.panes.isEmpty ? [nil] : saved.panes.prefix(GridLayout.maxPanes).map { Optional($0) }
-        panes.forEach { c.addPane(restoring: $0, assistant: settings.assistant) }
+        panes.forEach { c.addPane(restoring: $0, assistant: settings.assistant, at: c.panes.count) }
         c.grid.restoreColumns(saved.columns)
     }
 

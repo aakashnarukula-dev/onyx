@@ -130,12 +130,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
 
     // MARK: Panes
 
-    /// Adds a terminal; `restoring` reopens one saved from a previous run.
-    func addPane(restoring: SessionState.Pane? = nil, assistant: Assistant?) {
+    /// Adds a terminal in the next default slot. Restoration supplies its saved order.
+    func addPane(restoring: SessionState.Pane? = nil, assistant: Assistant?, at index: Int? = nil) {
         guard canAddPane, let host else { return }
         let pane = host.makePane(for: self, restoring: restoring, assistant: assistant)
         pane.delegate = self
-        panes.append(pane)
+        panes.insert(pane, at: index ?? GridLayout.insertionIndex(for: panes.count + 1))
         grid.setPanes(panes)
         updateCount()
         grid.layoutSubtreeIfNeeded()

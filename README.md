@@ -24,8 +24,9 @@ On fresh launch, choose Claude Code or Codex (ChatGPT). The selected assistant s
 | `⌘⌥←↑↓→` | Move focus |
 | `⌘+` / `⌘-` / `⌘0` | Font bigger / smaller / default (14 pt) |
 
-Layout follows the count: 1 full, 2 side by side, 3 = two stacked left + one right,
-4 = 2×2, 5 = 2+2+1, 6 = 3×2. Drag the gaps to resize; adding or closing re-flows.
+Layout follows the count: 1 full, 2 side by side, 3 side by side.
+The 4th terminal goes below the first, the 5th below the second, and the 6th below
+the third, making a 3×2 grid. Drag the gaps to resize; adding or closing re-flows.
 Drag a terminal by its header. Hover over another header or the middle of its content to
 exchange places; hover near the bottom or top of its content to stack below or above it
 (up to two panes per column). The split can be on either side of the window. Neighbors
@@ -35,7 +36,7 @@ floating pane animates into that slot on release. A single-terminal window can r
 its empty window closes. Drag back inside the original grid to return, or press Escape to
 cancel. No modifier key is needed. The terminal and its running conversation keep going.
 
-![Three terminals: two stacked on the left, one on the right](docs/screenshots/three-terminals.png)
+![Three terminals manually arranged with two stacked on the left and one on the right](docs/screenshots/three-terminals.png)
 
 New terminals start in `~/Developer` (home if it doesn't exist). Scrollback: 10,000 lines.
 The cursor is a blinking line. The selected terminal has an orange border. There is no scroll bar; scroll with the trackpad.
