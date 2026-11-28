@@ -17,6 +17,18 @@ public enum GridLayout {
         return n <= 3 ? n - 1 : 2 * (n - 3) - 1
     }
 
+    /// Once all three columns exist, fill the leftmost empty lower slot in the current layout.
+    public static func addingPane(to columns: [Int]) -> (index: Int, columns: [Int]) {
+        if columns.count == 3, let column = columns.firstIndex(of: 1) {
+            let index = columns.prefix(column + 1).reduce(0, +)
+            var updated = columns
+            updated[column] = 2
+            return (index, updated)
+        }
+        let count = columns.reduce(0, +) + 1
+        return (insertionIndex(for: count), Self.columns(for: count))
+    }
+
     /// Equal-split frames in pane order (column-major, top pane first in each
     /// column). AppKit coordinates: origin bottom-left.
     public static func frames(count: Int, in rect: CGRect, gap: CGFloat) -> [CGRect] {

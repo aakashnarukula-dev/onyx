@@ -23,11 +23,16 @@ struct GridLayoutTests {
 
     @Test func addingPanesKeepsTopRowAndFillsBelowFromLeft() {
         var order: [Int] = []
+        var columns: [Int] = []
         let expected = [[1], [1, 2], [1, 2, 3], [1, 4, 2, 3], [1, 4, 2, 5, 3], [1, 4, 2, 5, 3, 6]]
         for count in 1...6 {
-            order.insert(count, at: GridLayout.insertionIndex(for: count))
+            let insertion = GridLayout.addingPane(to: columns)
+            order.insert(count, at: insertion.index)
+            columns = insertion.columns
             #expect(order == expected[count - 1])
-            let frames = GridLayout.frames(count: count, in: CGRect(x: 0, y: 0, width: 900, height: 600), gap: 0)
+            #expect(columns == GridLayout.columns(for: count))
+            let frames = GridLayout.frames(columns: columns, widths: nil, heights: nil,
+                                          in: CGRect(x: 0, y: 0, width: 900, height: 600), gap: 0)
             for pane in 1...min(count, 3) {
                 let frame = frames[order.firstIndex(of: pane)!]
                 #expect(frame.maxY == 600)
@@ -37,6 +42,22 @@ struct GridLayoutTests {
                 let top = frames[order.firstIndex(of: count - 3)!]
                 let bottom = frames[order.firstIndex(of: count)!]
                 #expect(bottom.minX == top.minX && bottom.maxY == top.minY)
+            }
+        }
+    }
+
+    @Test func addingFifthAndSixthPreservesMovedFourthPane() {
+        for destination in [1, 2] {
+            var stacks = [[1], [2], [3]]
+            stacks[destination].append(4)
+            for pane in 5...6 {
+                var order = stacks.flatMap { $0 }
+                let insertion = GridLayout.addingPane(to: stacks.map(\.count))
+                order.insert(pane, at: insertion.index)
+                let next = stacks.firstIndex { $0.count == 1 }!
+                stacks[next].append(pane)
+                #expect(insertion.columns == stacks.map(\.count))
+                #expect(order == stacks.flatMap { $0 })
             }
         }
     }

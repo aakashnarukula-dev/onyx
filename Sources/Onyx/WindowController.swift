@@ -135,10 +135,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         guard canAddPane, let host else { return }
         let pane = host.makePane(for: self, restoring: restoring, assistant: assistant)
         pane.delegate = self
-        panes.insert(pane, at: index ?? GridLayout.insertionIndex(for: panes.count + 1))
-        grid.setPanes(panes)
+        let insertion = GridLayout.addingPane(to: grid.columnCounts)
+        panes.insert(pane, at: index ?? insertion.index)
+        grid.setPanes(panes, columns: insertion.columns)
         updateCount()
-        grid.layoutSubtreeIfNeeded()
         pane.focus()
     }
 

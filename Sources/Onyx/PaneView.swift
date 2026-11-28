@@ -73,8 +73,10 @@ final class PaneView: NSView, @preconcurrency LocalProcessTerminalViewDelegate {
 
     override var isFlipped: Bool { true }
 
-    override func layout() {
-        super.layout()
+    // Resize the live terminal along with its pane so the PTY receives its final rows
+    // before the next input or focus event reaches the foreground program.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Theme.headerHeight)
         // Inset so the text clears the rounded corners.
         terminal.frame = CGRect(x: Theme.padding, y: Theme.headerHeight, width: max(0, bounds.width - Theme.padding * 2),

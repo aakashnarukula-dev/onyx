@@ -29,17 +29,24 @@ final class GridView: NSView {
     /// Called with the new pane order after the user drags a pane to another place.
     var onReorder: (([PaneView]) -> Void)?
 
-    func setPanes(_ new: [PaneView], animated: Bool = false) {
+    func setPanes(_ new: [PaneView], columns newColumns: [Int]? = nil, animated: Bool = false) {
         clearInsertion(restoring: false)
         cancelMove()  // a pane added or closed mid-drag ends the drag
         let added = new.filter { !panes.contains($0) }
-        for p in panes where !new.contains(p) { p.removeFromSuperview() }
+        let removed = panes.filter { !new.contains($0) }
+        let counts: [Int]
+        if added.isEmpty, removed.count == 1, let index = panes.firstIndex(of: removed[0]) {
+            counts = columnsRemovingPane(at: index)
+        } else {
+            counts = newColumns ?? GridLayout.columns(for: new.count)
+        }
+        for p in removed { p.removeFromSuperview() }
         panes = new
         for p in added {
             addSubview(p)
             p.onHeaderDrag = { [weak self] pane, phase, event in self?.headerDrag(pane, phase, event) }
         }
-        reflow()
+        setColumns(counts)
         if animated {
             needsLayout = false
             let frames = GridLayout.frames(columns: columns, widths: widths, heights: heights, in: area, gap: Theme.gap)
@@ -52,16 +59,34 @@ final class GridView: NSView {
                     else { pane.animator().setFrameOrigin(frame.origin) }
                 }
             }
+        } else {
+            layoutSubtreeIfNeeded()
         }
     }
 
-    /// Resets all dividers to equal sizes (after a pane is added or closed).
-    func reflow() {
+    /// Closing either member of a stack gives its sibling the whole column.
+    private func columnsRemovingPane(at index: Int) -> [Int] {
+        guard let stack = columns.indices.first(where: { columns[$0] == 2 && columnRange($0).contains(index) }) else {
+            return GridLayout.columns(for: panes.count - 1)
+        }
+        var remaining = columns
+        remaining[stack] = 1
+        return remaining
+    }
+
+    private func rowHeights(for counts: [Int]) -> [[CGFloat]] {
+        counts.enumerated().map { c, rows in
+            counts.count == columns.count && rows == columns[c] ? heights[c] : Array(repeating: 1 / CGFloat(rows), count: rows)
+        }
+    }
+
+    private func setColumns(_ counts: [Int]) {
         drag = nil  // a pane closing mid-drag must not leave a divider index into the old layout
-        columnCounts = GridLayout.columns(for: panes.count)
-        let cols = columns
-        widths = Array(repeating: 1 / CGFloat(max(cols.count, 1)), count: cols.count)
-        heights = cols.map { Array(repeating: 1 / CGFloat($0), count: $0) }
+        heights = rowHeights(for: counts)
+        if counts.count != columns.count {
+            widths = Array(repeating: 1 / CGFloat(max(counts.count, 1)), count: counts.count)
+        }
+        columnCounts = counts
         needsLayout = true
         window?.invalidateCursorRects(for: self)
     }
@@ -69,12 +94,8 @@ final class GridView: NSView {
     func restoreColumns(_ saved: [Int]?) {
         guard let saved, !saved.isEmpty, saved.reduce(0, +) == panes.count,
               saved.allSatisfy({ (1...2).contains($0) }) else { return }
-        columnCounts = saved
-        widths = Array(repeating: 1 / CGFloat(saved.count), count: saved.count)
-        heights = saved.map { Array(repeating: 1 / CGFloat($0), count: $0) }
-        needsLayout = true
+        setColumns(saved)
         layoutSubtreeIfNeeded()
-        window?.invalidateCursorRects(for: self)
     }
 
     /// Where the panes go: the view less the margin around them.
@@ -265,7 +286,7 @@ final class GridView: NSView {
                 // A window losing its only pane travels as the preview, without an empty duplicate.
                 if panes.count == 1 { window.alphaValue = 0 }
                 let others = panes.filter { $0 !== m.pane }
-                let frames = GridLayout.frames(count: others.count, in: area, gap: Theme.gap)
+                let frames = frames(for: columnsRemovingPane(at: m.from))
                 animate(others, into: frames)
                 m.floating = true
             }
@@ -285,14 +306,18 @@ final class GridView: NSView {
         } ?? m.from
         let slot = m.slots[target]
         var edge: GridLayout.DropEdge = .center
-        // Headers always exchange panes. Lower/upper content edges split vertically.
-        if p.y < slot.minY + slot.height * 0.25 { edge = .below }
+        // In a three-column grid, a lower pane can move directly into another column's vacant lower slot.
+        if columns.count == 3,
+           columns.indices.contains(where: { columns[$0] == 2 && columnRange($0).last == m.from }),
+           columns.indices.contains(where: { columns[$0] == 1 && columnRange($0).first == target }) {
+            edge = .below
+        } else if p.y < slot.minY + slot.height * 0.25 { edge = .below }
         else if p.y > slot.maxY - slot.height * 0.25 && p.y < slot.maxY - Theme.headerHeight { edge = .above }
         var plan = GridLayout.dropping(from: m.from, onto: target, edge: edge, columns: columns)
-        var frames = moveFrames(for: plan)
+        var frames = frames(for: plan.columns)
         if frames.contains(where: { $0.height < Theme.minPane.height }) {
             plan = GridLayout.dropping(from: m.from, onto: target, edge: .center, columns: columns)
-            frames = moveFrames(for: plan)
+            frames = self.frames(for: plan.columns)
         }
         guard plan != m.plan || returning else { move = m; return }
         m.plan = plan
@@ -310,28 +335,18 @@ final class GridView: NSView {
         }
     }
 
-    private func moveFrames(for plan: GridLayout.PaneDrop) -> [CGRect] {
-        let sameColumns = plan.columns.count == columns.count
-        let rowHeights = plan.columns.enumerated().map { c, rows in
-            sameColumns && rows == columns[c] ? heights[c] : Array(repeating: 1 / CGFloat(rows), count: rows)
-        }
-        return GridLayout.frames(columns: plan.columns, widths: sameColumns ? widths : nil,
-                                 heights: rowHeights, in: area, gap: Theme.gap)
+    private func frames(for counts: [Int]) -> [CGRect] {
+        GridLayout.frames(columns: counts, widths: counts.count == columns.count ? widths : nil,
+                          heights: rowHeights(for: counts), in: area, gap: Theme.gap)
     }
 
     private func endMove() {
         guard let m = move, !m.dropping else { return }
-        let frames = moveFrames(for: m.plan)
+        let frames = frames(for: m.plan.columns)
         let order = m.plan.order.map { panes[$0] }
-        let sameColumns = m.plan.columns.count == columns.count
-        let rowHeights = m.plan.columns.enumerated().map { c, rows in
-            sameColumns && rows == columns[c] ? heights[c] : Array(repeating: 1 / CGFloat(rows), count: rows)
-        }
         cancelMove()
         panes = order
-        columnCounts = m.plan.columns
-        if !sameColumns { widths = Array(repeating: 1 / CGFloat(columns.count), count: columns.count) }
-        heights = rowHeights
+        setColumns(m.plan.columns)
         // Commit immediately, so the very next mouse down can start another drag.
         for (pane, frame) in zip(panes, frames) { pane.frame = frame }
         needsLayout = true
@@ -374,7 +389,7 @@ final class GridView: NSView {
 
     /// Slides neighboring panes aside to open the incoming pane's slot.
     func showInsertion(at point: CGPoint) -> CGRect {
-        let slots = GridLayout.frames(count: panes.count + 1, in: area, gap: Theme.gap)
+        let slots = frames(for: GridLayout.columns(for: panes.count + 1))
         let index = GridLayout.slot(at: point, in: slots) ?? slots.indices.min {
             hypot(slots[$0].midX - point.x, slots[$0].midY - point.y) < hypot(slots[$1].midX - point.x, slots[$1].midY - point.y)
         } ?? 0

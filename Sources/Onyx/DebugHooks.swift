@@ -137,6 +137,50 @@ extension AppDelegate {
                 }
                 precondition(created.allSatisfy { $0.terminal.process.running }, "Reflow must keep every shell alive")
                 snapshot(to: dir, step: 200 + count)
+                if count == 4 {
+                    let window = controller.window!
+                    let lower = created[3]
+                    let topFrames = top.map(\.frame)
+                    let pids = created.map { $0.terminal.process.shellPid }
+                    for column in [1, 2, 0] {
+                        let grab = lower.header.convert(CGPoint(x: 60, y: 10), to: nil)
+                        let target = created[column].frame
+                        let y = column == 2 ? target.maxY - Theme.headerHeight / 2 : target.midY
+                        let drop = controller.grid.convert(CGPoint(x: target.midX, y: y), to: nil)
+                        window.sendEvent(mouseEvent(.leftMouseDown, grab, window))
+                        window.sendEvent(mouseEvent(.leftMouseDragged, drop, window))
+                        window.sendEvent(mouseEvent(.leftMouseUp, drop, window))
+                        precondition(zip(top, topFrames).allSatisfy { pane, frame in
+                            pane.frame.minX == frame.minX && pane.frame.maxY == frame.maxY
+                        }, "Moving the lower pane must keep all three top panes in place")
+                        precondition(lower.frame.minX == target.minX && lower.frame.maxY < created[column].frame.minY,
+                                     "The lower pane must stack beneath the selected pane")
+                        precondition(created.map { $0.terminal.process.shellPid } == pids
+                                     && created.allSatisfy { $0.terminal.process.running }, "Every shell must survive the move")
+                    }
+                    report(dir, "PASS: fourth terminal moved under middle, right and left panes with top row and shell PIDs preserved")
+                }
+                if count == 6 {
+                    let middle = created[1], lower = created[4]
+                    let fullColumn = middle.frame.union(lower.frame)
+                    let halfRows = middle.getTerminalSize().rows
+                    let neighbors = [created[0], created[3], created[2], created[5]]
+                    let neighborFrames = neighbors.map(\.frame)
+                    let pid = middle.terminal.process.shellPid
+                    controller.close(lower)
+                    precondition(controller.grid.columnCounts == [2, 1, 2] && middle.frame == fullColumn,
+                                 "Closing the middle lower pane must expand its sibling in place")
+                    precondition(neighbors.map(\.frame) == neighborFrames, "Other columns must retain their geometry")
+                    let rows = middle.getTerminalSize().rows
+                    var size = winsize()
+                    precondition(ioctl(middle.terminal.process.childfd, TIOCGWINSZ, &size) == 0
+                                 && Int(size.ws_row) == rows && rows >= 2 * halfRows,
+                                 "The running terminal must see the expanded row count immediately")
+                    precondition(middle.terminal.process.running && middle.terminal.process.shellPid == pid,
+                                 "Expanding must preserve the running terminal")
+                    report(dir, "PASS: closing the lower middle pane expands the original shell from \(halfRows) to \(rows) rows")
+                    controller.addPane(assistant: nil)
+                }
             }
             report(dir, "PASS: Command-N creates three columns, fills panes 4–6 below left to right, preserves live shells, opens a new window only for pane 7")
         }

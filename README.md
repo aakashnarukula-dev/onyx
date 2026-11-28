@@ -25,11 +25,13 @@ On fresh launch, choose Claude Code or Codex (ChatGPT). The selected assistant s
 | `⌘+` / `⌘-` / `⌘0` | Font bigger / smaller / default (14 pt) |
 
 Layout follows the count: 1 full, 2 side by side, 3 side by side.
-The 4th terminal goes below the first, the 5th below the second, and the 6th below
-the third, making a 3×2 grid. Drag the gaps to resize; adding or closing re-flows.
-Drag a terminal by its header. Hover over another header or the middle of its content to
-exchange places; hover near the bottom or top of its content to stack below or above it
-(up to two panes per column). The split can be on either side of the window. Neighbors
+Terminals 4–6 fill the empty lower slots from left to right. Drag a lower terminal by its
+header onto any part of a full-height pane in this three-column layout to place it beneath
+that pane. The top terminals keep their columns. Adding another terminal fills the next
+empty lower slot. Drag the gaps to resize. Closing either pane in a stacked column
+expands its sibling to the full height while other columns keep their sizes.
+For other pane moves, hover over a header or the middle of the content to exchange places,
+or near the bottom or top of the content to stack below or above (up to two panes per column). Neighbors
 preview their new places while you drag. Move outside the grid to detach, or drag into another Onyx
 window with room to attach. An orange insertion preview shows where it will land, and the
 floating pane animates into that slot on release. A single-terminal window can reattach too;
