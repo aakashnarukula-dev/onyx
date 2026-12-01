@@ -28,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
             }
         }
         NSApp.activate(ignoringOtherApps: true)
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(replyWithPaneGeometry(_:)),
+            name: Notification.Name("com.aakashnarukula.syncshot.onyx-pane-request"),
+            object: nil
+        )
         log("first pane")
         DebugHooks.runScriptIfAny(self)
     }
@@ -61,6 +66,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
     }
 
     // MARK: Windows and panes
+
+    // SyncShot captures the native window using Screen Recording and crops it
+    // to these bounds. Only window geometry is shared, never terminal content.
+    @objc private func replyWithPaneGeometry(_ notification: Notification) {
+        guard let request = notification.object as? String, UUID(uuidString: request) != nil,
+              let info = notification.userInfo, info["pid"] as? Int32 == getpid(),
+              let x = info["x"] as? Double, let y = info["y"] as? Double,
+              x.isFinite, y.isFinite else { return }
+        let pointer = NSPoint(x: x, y: y)
+        var geometry: [String: Any] = [:]
+        if let window = NSApp.orderedWindows.first(where: {
+            $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && $0.frame.contains(pointer)
+        }), let controller = controllers.first(where: { $0.window === window }),
+           let pane = controller.panes.first(where: {
+               !$0.isHiddenOrHasHiddenAncestor && $0.bounds.contains($0.convert(window.convertPoint(fromScreen: pointer), from: nil))
+           }) {
+            let frame = window.frame
+            let bounds = frame.intersection(window.convertToScreen(pane.convert(pane.bounds, to: nil)))
+            if !bounds.isEmpty {
+                geometry = [
+                    "window": window.windowNumber,
+                    "left": (bounds.minX - frame.minX) / frame.width,
+                    "top": (frame.maxY - bounds.maxY) / frame.height,
+                    "right": (bounds.maxX - frame.minX) / frame.width,
+                    "bottom": (frame.maxY - bounds.minY) / frame.height,
+                ]
+            }
+        }
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.aakashnarukula.syncshot.onyx-pane-reply"),
+            object: request, userInfo: geometry, deliverImmediately: true
+        )
+    }
 
     private var current: WindowController? {
         controllers.first { $0.window?.isMainWindow == true } ?? controllers.last
