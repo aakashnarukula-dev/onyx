@@ -95,8 +95,8 @@ struct ClaudeSessionsTests {
         #expect(!ClaudeSessions(configDir: empty).hasTranscript(id: id))
     }
 
-    @Test func resumeCommandKeepsAutoMode() {
-        #expect(ClaudeSessions.resumeCommand(id: id) == "claude --resume \(id) --permission-mode auto")
+    @Test func resumeCommandKeepsBypassPermissions() {
+        #expect(ClaudeSessions.resumeCommand(id: id) == "claude --dangerously-skip-permissions --resume \(id)")
     }
 
     @Test func configDirFollowsClaudeConfigDir() {

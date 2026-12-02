@@ -123,7 +123,7 @@ public struct ClaudeSessions: Sendable {
     }
 
     public static func resumeCommand(id: String) -> String {
-        "claude --resume \(id) --permission-mode auto"
+        "\(PaneEnv.claudeCommand) --resume \(id)"
     }
 
     /// Session ids are UUIDs; anything else is never typed into a shell.

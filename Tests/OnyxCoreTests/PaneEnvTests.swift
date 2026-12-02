@@ -34,19 +34,19 @@ struct PaneEnvTests {
     }
 
     @Test func zshStartsAsPlainLoginShellWithFirstCommand() {
-        let l = PaneEnv.launch(shell: "/bin/zsh", firstCommand: "claude --permission-mode auto",
+        let l = PaneEnv.launch(shell: "/bin/zsh", firstCommand: "claude --dangerously-skip-permissions",
                                zdotdir: "/onyx/zsh", userZdotdir: "/u/zdot")
         #expect(l.args.isEmpty)                      // login + interactive, like Terminal.app
         #expect(l.execName == "-zsh")
         #expect(l.env["ZDOTDIR"] == "/onyx/zsh")
         #expect(l.env["ONYX_USER_ZDOTDIR"] == "/u/zdot")
-        #expect(l.env["ONYX_FIRST_COMMAND"] == "claude --permission-mode auto")
+        #expect(l.env["ONYX_FIRST_COMMAND"] == "claude --dangerously-skip-permissions")
     }
 
     @Test func otherShellsFallBackToCommandThenShell() {
-        let l = PaneEnv.launch(shell: "/bin/bash", firstCommand: "claude --permission-mode auto", zdotdir: "/z", userZdotdir: nil)
+        let l = PaneEnv.launch(shell: "/bin/bash", firstCommand: "claude --dangerously-skip-permissions", zdotdir: "/z", userZdotdir: nil)
         #expect(l.args.prefix(3) == ["-l", "-i", "-c"])
-        #expect(l.args[3].contains("claude --permission-mode auto"))
+        #expect(l.args[3].contains("claude --dangerously-skip-permissions"))
         #expect(l.args[3].hasSuffix("; exec '/bin/bash' -l -i"))
         #expect(l.env["ZDOTDIR"] == nil)
     }
@@ -80,15 +80,15 @@ struct PaneEnvTests {
             #expect(bash.args[3].contains("command -v \(assistant.rawValue)"))
             #expect(bash.args[3].contains(assistant.command))
         }
-        #expect(Assistant.codex.command == "codex --sandbox danger-full-access --ask-for-approval never -c 'tui.terminal_title=[\"session-id\"]'")
-        #expect(Assistant.claude.command == "claude --permission-mode auto")
+        #expect(Assistant.codex.command == "codex --dangerously-bypass-approvals-and-sandbox -c 'tui.terminal_title=[\"session-id\"]'")
+        #expect(Assistant.claude.command == "claude --dangerously-skip-permissions")
     }
 
     @Test func freshAndRestoredCodexPanesUseFullAccessInBothShells() {
         for resuming in [false, true] {
             let command = PaneEnv.codexCommand(resuming: resuming)
             let expected = resuming ? "codex resume" : "codex"
-            #expect(command == "\(expected) --sandbox danger-full-access --ask-for-approval never -c 'tui.terminal_title=[\"session-id\"]'")
+            #expect(command == "\(expected) --dangerously-bypass-approvals-and-sandbox -c 'tui.terminal_title=[\"session-id\"]'")
             let zsh = PaneEnv.launch(shell: "/bin/zsh", firstCommand: command, zdotdir: "/z", userZdotdir: nil)
             #expect(zsh.env["ONYX_FIRST_COMMAND"] == command)
             let bash = PaneEnv.launch(shell: "/bin/bash", firstCommand: command, zdotdir: "/z", userZdotdir: nil)
@@ -98,7 +98,7 @@ struct PaneEnvTests {
 
     @Test func codexRestoresExactIDAndNeverInterpolatesInvalidIDs() {
         let id = "01a1f325-83ee-7cf0-8f86-3035e0d4af5d"
-        #expect(PaneEnv.codexCommand(resuming: true, sessionID: id).hasPrefix("codex resume \(id) --sandbox"))
+        #expect(PaneEnv.codexCommand(resuming: true, sessionID: id).hasPrefix("codex resume \(id) --dangerously-bypass-approvals-and-sandbox"))
         for invalid in ["$(touch /tmp/injected)", "x; exit", "--last", ""] {
             #expect(PaneEnv.codexCommand(resuming: true, sessionID: invalid) == PaneEnv.codexCommand(resuming: true))
         }
@@ -114,7 +114,7 @@ struct PaneEnvTests {
                 let calls = result.out.split(separator: "\n")
                 #expect(calls.count == (status == 1 ? 2 : 1))
                 #expect(calls.first?.hasPrefix("resume \(id) ") == true)
-                if status == 1 { #expect(calls.last?.hasPrefix("resume --sandbox") == true) }
+                if status == 1 { #expect(calls.last?.hasPrefix("resume --dangerously-bypass-approvals-and-sandbox") == true) }
             }
         }
     }

@@ -50,7 +50,7 @@ Closing the last window keeps Onyx running, like Terminal; click the Dock icon f
 updated every 2 s), so after quitting — or a force quit or crash — the next launch asks
 "Reopen your last terminals?" and can bring back the same windows, terminals and order, each
 Claude back in its conversation
-(`claude --resume <id> --permission-mode auto`, in the folder Claude ran in). Which conversation
+(`claude --dangerously-skip-permissions --resume <id>`, in the folder Claude ran in). Which conversation
 a terminal holds is read from Claude's own `~/.claude/sessions/<pid>.json`, so a Claude you
 started yourself, or one after `/clear`, is followed too. A conversation with no messages yet
 starts fresh, and if none had messages Onyx doesn't ask and just opens one terminal; programs other than Claude (dev servers, ssh) don't come back; a window you
@@ -63,11 +63,13 @@ without starting Claude or Codex or showing the picker. Check
 Turn **Shell > Ask When Opening a Terminal** back on to show it again.
 **Shell > Default Assistant > Claude / Codex (ChatGPT)** sets the assistant used when the picker is off. Use **Shell > New Claude Terminal** or
 **New Codex Terminal (ChatGPT)** to mix both in one window without changing the default.
-Codex starts with **Full Access** in every new and restored terminal
-(`--sandbox danger-full-access --ask-for-approval never`), using your existing login.
-It can edit files outside the workspace and access the internet without approval.
+New and restored assistant terminals start in **YOLO mode**. Codex uses
+`--dangerously-bypass-approvals-and-sandbox` (Full Access). Claude Code uses
+`--dangerously-skip-permissions` (Bypass Permissions). Both can run commands and
+edit files with your macOS account’s access without asking for tool approval.
+Claude Code may ask you to accept Bypass Permissions on first use.
 
-Saved Codex panes reopen `codex resume <id> --sandbox danger-full-access --ask-for-approval never`
+Saved Codex panes reopen `codex resume <id> --dangerously-bypass-approvals-and-sandbox`
 in their saved folder, returning each pane to its own conversation, even when several panes
 share a folder. Onyx captures Codex's session ID through its terminal title using a
 per-launch `tui.terminal_title` override; your global Codex settings stay unchanged. The header

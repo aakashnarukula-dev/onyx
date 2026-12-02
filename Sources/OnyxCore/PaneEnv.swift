@@ -3,7 +3,7 @@ import Foundation
 /// How a pane's shell is started: the user's own login shell and environment, as Terminal.app
 /// would give it, with Claude run as the first command.
 public enum PaneEnv {
-    public static let claudeCommand = "claude --permission-mode auto"
+    public static let claudeCommand = "claude --dangerously-skip-permissions"
 
     /// Full Access for both fresh Codex panes and restored conversations.
     public static func codexCommand(resuming: Bool = false, sessionID: String? = nil) -> String {
@@ -11,7 +11,7 @@ public enum PaneEnv {
         var command = resuming ? "codex resume" : "codex"
         if resuming, let validID { command += " \(validID)" }
         // Per-invocation title transport; leave the user's global Codex configuration alone.
-        command += " --sandbox danger-full-access --ask-for-approval never -c 'tui.terminal_title=[\"session-id\"]'"
+        command += " --dangerously-bypass-approvals-and-sandbox -c 'tui.terminal_title=[\"session-id\"]'"
         // An empty/deleted chat may have emitted a title but have no resumable history.
         // Fall back once on CLI failure, never on a user interrupt (130) or successful exit.
         if resuming, validID != nil {
