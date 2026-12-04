@@ -12,7 +12,7 @@ final class OnyxWindow: NSWindow {
     }
 }
 
-/// Top strip: room for the traffic lights and the `+` button.
+/// Top strip: traffic lights, terminal controls, and tabs when enabled.
 final class TopBar: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override var isFlipped: Bool { true }
@@ -44,8 +44,12 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
     let grid = GridView()
     private let addButton = HoverButton(title: "+")
     private let countLabel = NSTextField(labelWithString: "")
+    private let layoutButton = TitleBarButton()
+    private let tabBaseline = CALayer()
+    private var tabs: [TerminalTab] = []
     private(set) var panes: [PaneView] = []
     private(set) weak var focused: PaneView?
+    private(set) var showsTabs = false
     var canAddPane: Bool { panes.count < GridLayout.maxPanes }
 
     init(owner: WindowControllerDelegate, frame: NSRect) {
@@ -85,6 +89,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
             return self.host?.paneDropFrame(for: pane, from: self, at: point)
         }
         content.addSubview(topBar)
+        topBar.wantsLayer = true
+        tabBaseline.backgroundColor = Theme.borderIdle.cgColor
+        topBar.layer?.addSublayer(tabBaseline)
+        tabBaseline.isHidden = true
 
         addButton.fontSize = 17
         addButton.toolTip = "New terminal (⌘N)"
@@ -95,13 +103,23 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         countLabel.textColor = Theme.muted
         topBar.addSubview(countLabel)
 
+        layoutButton.isBordered = false
+        layoutButton.imagePosition = .imageOnly
+        layoutButton.target = self
+        layoutButton.action = #selector(toggleLayout)
+        topBar.addSubview(layoutButton)
+        updateLayoutButton()
+
         NotificationCenter.default.addObserver(self, selector: #selector(layoutAll),
                                                name: NSView.frameDidChangeNotification, object: content)
         content.postsFrameChangedNotifications = true
         layoutAll()
         // Keep pane headers in step with the shell's folder / the running program, like Terminal.
         titleTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.panes.forEach { $0.refreshTitle() } }
+            MainActor.assumeIsolated {
+                self?.panes.forEach { $0.refreshTitle() }
+                self?.updateTabTitles()
+            }
         }
     }
 
@@ -119,9 +137,67 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
 
     private func layoutTopBar() {
         let h = Theme.topBarHeight
-        addButton.frame = CGRect(x: 78, y: (h - 22) / 2, width: 24, height: 22)
+        layoutButton.frame = CGRect(x: topBar.bounds.width - 40, y: (h - 24) / 2, width: 28, height: 24)
+        tabBaseline.frame = CGRect(x: 0, y: h - 1, width: topBar.bounds.width, height: 1)
+        var x: CGFloat = 78
+        if !tabs.isEmpty {
+            let available = layoutButton.frame.minX - x - 34
+            let width = max(0, min(188, floor(available / CGFloat(tabs.count)) - 3))
+            for tab in tabs {
+                tab.frame = CGRect(x: x, y: 4, width: width, height: h - 4)
+                x += width + 3
+            }
+        }
+        addButton.frame = CGRect(x: x, y: (h - 22) / 2, width: 24, height: 22)
         countLabel.sizeToFit()
         countLabel.frame.origin = CGPoint(x: addButton.frame.maxX + 6, y: (h - countLabel.frame.height) / 2)
+    }
+
+    private func updateLayoutButton() {
+        let label = showsTabs ? "Switch to pane view" : "Switch to tab view"
+        let symbol = showsTabs ? "rectangle.split.2x1" : "rectangle.topthird.inset.filled"
+        layoutButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        layoutButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        layoutButton.contentTintColor = Theme.headerTextFocused
+        layoutButton.toolTip = label
+        layoutButton.setAccessibilityLabel(label)
+    }
+
+    @objc func toggleLayout() {
+        setTabsVisible(!showsTabs)
+    }
+
+    func setTabsVisible(_ visible: Bool, selecting index: Int? = nil) {
+        let savedPane = index.flatMap { panes.indices.contains($0) ? panes[$0] : nil }
+        guard let pane = savedPane ?? focused ?? panes.first else { return }
+        showsTabs = visible
+        tabBaseline.isHidden = !visible
+        countLabel.isHidden = visible
+        updateLayoutButton()
+        rebuildTabs()
+        activate(pane)
+    }
+
+    private func rebuildTabs() {
+        tabs.forEach { $0.removeFromSuperview() }
+        tabs = showsTabs ? panes.map { pane in
+            let tab = TerminalTab(pane: pane)
+            tab.onSelect = { [weak self] in self?.activate($0) }
+            tab.onClose = { [weak self] in self?.userClose($0) }
+            topBar.addSubview(tab)
+            return tab
+        } : []
+        updateTabTitles()
+        layoutTopBar()
+    }
+
+    private func updateTabTitles() {
+        for tab in tabs { tab.update(selected: tab.pane === focused) }
+    }
+
+    private func activate(_ pane: PaneView) {
+        grid.showTab(showsTabs ? pane : nil)
+        pane.focus()
     }
 
     @objc private func addTapped() {
@@ -136,10 +212,10 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         let pane = host.makePane(for: self, restoring: restoring, assistant: assistant)
         pane.delegate = self
         let insertion = GridLayout.addingPane(to: grid.columnCounts)
-        panes.insert(pane, at: index ?? insertion.index)
+        panes.insert(pane, at: index ?? (showsTabs ? panes.count : insertion.index))
         grid.setPanes(panes, columns: insertion.columns)
         updateCount()
-        pane.focus()
+        activate(pane)
     }
 
     func close(_ pane: PaneView) {
@@ -152,7 +228,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         }
         grid.setPanes(panes)
         updateCount()
-        if focused === pane || focused == nil { panes[min(i, panes.count - 1)].focus() }
+        if focused === pane || focused == nil { activate(panes[min(i, panes.count - 1)]) }
     }
 
     /// Takes a pane out without stopping it: it is moving to another window.
@@ -166,7 +242,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         if panes.isEmpty {
             window?.close()
         } else {
-            panes[min(i, panes.count - 1)].focus()
+            activate(panes[min(i, panes.count - 1)])
         }
     }
 
@@ -178,16 +254,22 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         grid.setPanes(panes, animated: true)
         updateCount()
         grid.layoutSubtreeIfNeeded()
-        pane.focus()
+        activate(pane)
     }
 
     func focusPane(at index: Int) {
         guard panes.indices.contains(index) else { return }
-        panes[index].focus()
+        activate(panes[index])
     }
 
     func moveFocus(dx: CGFloat, dy: CGFloat) {
-        guard let from = focused ?? panes.first, let to = grid.neighbour(of: from, dx: dx, dy: dy) else { return }
+        guard let from = focused ?? panes.first else { return }
+        if showsTabs {
+            guard dx != 0, let index = panes.firstIndex(of: from) else { return }
+            focusPane(at: index + (dx < 0 ? -1 : 1))
+            return
+        }
+        guard let to = grid.neighbour(of: from, dx: dx, dy: dy) else { return }
         to.focus()
     }
 
@@ -195,7 +277,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
 
     private func updateCount() {
         countLabel.stringValue = panes.count > 1 ? "\(panes.count)/\(GridLayout.maxPanes)" : ""
-        layoutTopBar()
+        rebuildTabs()
     }
 
     private func responderChanged(_ r: NSResponder?) {
@@ -205,6 +287,7 @@ final class WindowController: NSWindowController, NSWindowDelegate, PaneViewDele
         focused?.isFocused = false
         focused = pane
         pane.isFocused = true
+        updateTabTitles()
     }
 
     // MARK: PaneViewDelegate

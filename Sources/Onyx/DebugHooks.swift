@@ -58,6 +58,7 @@ enum DebugHooks {
             case "u": app.releasePane()
             case "h": app.checkPaneDrag()
             case "l": app.checkPaneLayout()
+            case "B": app.checkTabLayout(dir)
             case "F":  // switch to Finder, so Onyx is in the background
                 NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate()
             case "C":  // C<pane>: one click in the middle of pane <pane>'s terminal, through the window
@@ -93,6 +94,61 @@ enum DebugHooks {
 }
 
 extension AppDelegate {
+    func checkTabLayout(_ dir: String) {
+        guard let controller = windowControllers.last, let window = controller.window, controller.panes.count == 2 else {
+            preconditionFailure("Tab layout check needs two test terminals")
+        }
+        let panes = controller.panes
+        let pids = panes.map { $0.terminal.process.shellPid }
+        dragFirstDivider(by: 90)
+        let frames = panes.map(\.frame)
+        let columns = controller.grid.columnCounts
+        controller.focusPane(at: 1)
+
+        let bar = controller.topBar
+        let togglePoint = bar.convert(CGPoint(x: bar.bounds.width - 26, y: bar.bounds.midY), to: bar.superview)
+        guard let toggle = bar.hitTest(togglePoint) as? NSButton, toggle.image != nil else {
+            preconditionFailure("Layout icon must be visible and clickable at the top right")
+        }
+        func assertSelected(_ pane: PaneView) {
+            precondition(controller.showsTabs && controller.focused === pane && window.firstResponder === pane.terminal)
+            precondition(controller.panes.filter { !$0.isHidden } == [pane])
+            precondition(pane.header.isHidden && pane.frame == controller.grid.bounds.insetBy(dx: Theme.margin, dy: Theme.margin))
+        }
+
+        toggle.performClick(nil)
+        assertSelected(panes[1])
+        let firstTab = bar.subviews.compactMap { $0 as? TerminalTab }.first!
+        firstTab.layoutSubtreeIfNeeded()
+        let tabPoint = firstTab.convert(CGPoint(x: firstTab.bounds.midX, y: firstTab.bounds.midY), to: bar)
+        let tabButton = firstTab.hitTest(tabPoint) as? NSButton
+        tabButton?.performClick(nil)
+        assertSelected(panes[0])
+
+        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                                        windowNumber: window.windowNumber, context: nil, characters: "2",
+                                        charactersIgnoringModifiers: "2", isARepeat: false, keyCode: 19)!
+        precondition(NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true)
+        assertSelected(panes[1])
+        snapshot(to: dir, step: 90)
+        toggle.performClick(nil)
+        precondition(!controller.showsTabs && controller.focused === panes[1])
+        precondition(controller.grid.columnCounts == columns && controller.panes.map(\.frame) == frames)
+        precondition(panes.allSatisfy { !$0.isHidden && !$0.header.isHidden && $0.terminal.process.running })
+        precondition(panes.map { $0.terminal.process.shellPid } == pids)
+
+        toggle.performClick(nil)
+        for _ in 0..<4 { newShellPane(nil) }
+        precondition(Array(controller.panes.prefix(2)) == panes && controller.panes.count == 6)
+        assertSelected(controller.panes[5])
+        snapshot(to: dir, step: 91)
+        controller.close(controller.panes[5])
+        assertSelected(controller.panes[4])
+        controller.close(panes[0])
+        assertSelected(controller.panes[3])
+        report(dir, "PASS: layout icon, tab selection, keyboard focus, live shells, grid restoration, add and close")
+    }
+
     /// Exercise the actual Command-N menu action while preserving every live terminal.
     func checkPaneLayout() {
         Task { @MainActor in
@@ -683,7 +739,7 @@ extension AppDelegate {
             // Drawn as part of the window the terminal text comes out flipped, so paint each
             // terminal from its own capture on top.
             let scale = CGFloat(image.width) / view.bounds.width
-            for p in c.panes where p.alphaValue > 0 {
+            for p in c.panes where p.alphaValue > 0 && !p.isHiddenOrHasHiddenAncestor {
                 let t = p.terminal
                 guard let tr = t.bitmapImageRepForCachingDisplay(in: t.bounds) else { continue }
                 t.cacheDisplay(in: t.bounds, to: tr)

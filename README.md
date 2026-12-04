@@ -24,6 +24,11 @@ On fresh launch, choose Claude Code or Codex (ChatGPT). The selected assistant s
 | `⌘⌥←↑↓→` | Move focus |
 | `⌘+` / `⌘-` / `⌘0` | Font bigger / smaller / default (14 pt) |
 
+Use the layout icon at the top right, or **View > Switch Layout**, to switch between
+panes and tabs. Tabs show one terminal at a time. Click a tab or press `⌘1`…`⌘6` to
+switch terminals. Running sessions keep going in both layouts, and returning to pane
+view restores the grid arrangement.
+
 Layout follows the count: 1 full, 2 side by side, 3 side by side.
 Terminals 4–6 fill the empty lower slots from left to right. Drag a lower terminal by its
 header onto any part of a full-height pane in this three-column layout to place it beneath

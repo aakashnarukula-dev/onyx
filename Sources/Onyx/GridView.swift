@@ -4,6 +4,7 @@ import OnyxCore
 /// Tiles panes per `GridLayout`, lets the gaps between them be dragged, and lets a pane be moved by its header.
 final class GridView: NSView {
     private(set) var panes: [PaneView] = []
+    private weak var displayedTab: PaneView?
     private var widths: [CGFloat] = []
     private var heights: [[CGFloat]] = []
     private var drag: Divider?
@@ -47,7 +48,7 @@ final class GridView: NSView {
             p.onHeaderDrag = { [weak self] pane, phase, event in self?.headerDrag(pane, phase, event) }
         }
         setColumns(counts)
-        if animated {
+        if animated, displayedTab == nil {
             needsLayout = false
             let frames = GridLayout.frames(columns: columns, widths: widths, heights: heights, in: area, gap: Theme.gap)
             NSAnimationContext.runAnimationGroup { context in
@@ -101,11 +102,36 @@ final class GridView: NSView {
     /// Where the panes go: the view less the margin around them.
     private var area: CGRect { bounds.insetBy(dx: Theme.margin, dy: Theme.margin) }
 
+    func showTab(_ pane: PaneView?) {
+        guard displayedTab !== pane else { return }
+        clearInsertion(restoring: false)
+        cancelMove()
+        drag = nil
+        displayedTab = pane
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        window?.invalidateCursorRects(for: self)
+    }
+
     override func layout() {
         super.layout()
         guard move == nil, insertionPreview == nil else { return }  // drag previews place panes themselves
+        if let displayedTab {
+            for pane in panes {
+                pane.isHidden = pane !== displayedTab
+                if pane === displayedTab {
+                    pane.showsHeader = false
+                    pane.frame = area
+                }
+            }
+            return
+        }
         let frames = GridLayout.frames(columns: columns, widths: widths, heights: heights, in: area, gap: Theme.gap)
-        for (pane, f) in zip(panes, frames) { pane.frame = f }
+        for (pane, frame) in zip(panes, frames) {
+            pane.showsHeader = true
+            pane.frame = frame
+            pane.isHidden = false
+        }
     }
 
     // MARK: Divider dragging
@@ -119,6 +145,7 @@ final class GridView: NSView {
     }
 
     private func divider(at p: CGPoint) -> Divider? {
+        guard displayedTab == nil else { return nil }
         let slop: CGFloat = 3
         let cols = columns
         let frames = paneFrames
@@ -143,6 +170,7 @@ final class GridView: NSView {
     }
 
     override func resetCursorRects() {
+        guard displayedTab == nil else { return }
         let cols = columns
         let frames = paneFrames
         guard frames.count == panes.count, !frames.isEmpty else { return }
@@ -213,6 +241,7 @@ final class GridView: NSView {
     var onDropFrame: ((PaneView, NSPoint) -> NSRect?)?
 
     private func headerDrag(_ pane: PaneView, _ phase: PaneHeader.DragPhase, _ event: NSEvent) {
+        guard displayedTab == nil else { return }
         // Only the pane being moved steers the move; a grab while another is settling is ignored.
         if let m = move, m.pane !== pane || m.dropping { return }
         let p = convert(event.locationInWindow, from: nil)
@@ -390,11 +419,11 @@ final class GridView: NSView {
 
     /// Slides neighboring panes aside to open the incoming pane's slot.
     func showInsertion(at point: CGPoint) -> CGRect {
-        let slots = frames(for: GridLayout.columns(for: panes.count + 1))
-        let index = GridLayout.slot(at: point, in: slots) ?? slots.indices.min {
+        let slots = displayedTab == nil ? frames(for: GridLayout.columns(for: panes.count + 1)) : []
+        let index = slots.isEmpty ? panes.count : GridLayout.slot(at: point, in: slots) ?? slots.indices.min {
             hypot(slots[$0].midX - point.x, slots[$0].midY - point.y) < hypot(slots[$1].midX - point.x, slots[$1].midY - point.y)
         } ?? 0
-        let frame = slots[index]
+        let frame = slots.isEmpty ? area : slots[index]
         guard insertionIndex != index || insertionPreview?.frame != frame else { return frame }
         if insertionPreview == nil {
             let view = PassThroughView(frame: frame)
@@ -408,7 +437,9 @@ final class GridView: NSView {
             view.alphaValue = 0
         }
         insertionIndex = index
-        animate(panes, into: slots.enumerated().filter { $0.offset != index }.map(\.element))
+        if displayedTab == nil {
+            animate(panes, into: slots.enumerated().filter { $0.offset != index }.map(\.element))
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.16
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -423,7 +454,7 @@ final class GridView: NSView {
         insertionPreview?.removeFromSuperview()
         insertionPreview = nil
         insertionIndex = nil
-        if restoring {
+        if restoring, displayedTab == nil {
             let frames = GridLayout.frames(columns: columns, widths: widths, heights: heights, in: area, gap: Theme.gap)
             animate(panes, into: frames)
         }

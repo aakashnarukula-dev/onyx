@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
     }
 
     private func openWindow(assistant: Assistant?) {
+        let showsTabs = current?.showsTabs == true
         let frame: NSRect
         if let last = current?.window?.frame {
             frame = last.offsetBy(dx: 28, dy: -28)
@@ -198,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
         controllers.append(c)
         c.showWindow(nil)
         c.addPane(assistant: assistant)
+        if showsTabs { c.setTabsVisible(true) }
     }
 
     private var defaultFrame: NSRect {
@@ -246,6 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
         let panes = saved.panes.isEmpty ? [nil] : saved.panes.prefix(GridLayout.maxPanes).map { Optional($0) }
         panes.forEach { c.addPane(restoring: $0, assistant: settings.assistant, at: c.panes.count) }
         c.grid.restoreColumns(saved.columns)
+        if let selected = saved.selectedTab { c.setTabsVisible(true, selecting: selected) }
     }
 
     func saveSession() {
@@ -253,7 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
         let windows = controllers.compactMap { c -> SessionState.Window? in
             guard let f = c.window?.frame, !c.panes.isEmpty else { return nil }
             return .init(frame: [f.minX, f.minY, f.width, f.height], panes: c.panes.map { $0.sessionPane(claude) },
-                         columns: c.grid.columnCounts)
+                         columns: c.grid.columnCounts,
+                         selectedTab: c.showsTabs ? c.focused.flatMap { c.panes.firstIndex(of: $0) } ?? 0 : nil)
         }
         try? SessionState(windows: windows).save(paths)
     }
@@ -392,6 +396,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
     @objc func closePane(_ sender: Any?) { current?.closePane(sender) }
 
     @objc func clearPane(_ sender: Any?) { current?.clearPane(sender) }
+
+    @objc func toggleLayout(_ sender: Any?) { current?.toggleLayout() }
 
     @objc func focusPane(_ sender: NSMenuItem) { current?.focusPane(at: sender.tag) }
 

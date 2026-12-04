@@ -46,6 +46,8 @@ enum MainMenu {
         view.addItem(plus)
         view.addItem(item("Smaller", #selector(AppDelegate.smallerFont(_:)), "-"))
         view.addItem(.separator())
+        view.addItem(item("Switch Layout", #selector(AppDelegate.toggleLayout(_:)), ""))
+        view.addItem(.separator())
         for i in 0..<6 {
             let it = item("Terminal \(i + 1)", #selector(AppDelegate.focusPane(_:)), "\(i + 1)")
             it.tag = i

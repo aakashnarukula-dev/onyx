@@ -73,14 +73,28 @@ final class PaneView: NSView, @preconcurrency LocalProcessTerminalViewDelegate {
 
     override var isFlipped: Bool { true }
 
+    var showsHeader = true {
+        didSet {
+            guard oldValue != showsHeader else { return }
+            header.isHidden = !showsHeader
+            updateFocusLook()
+            layoutContents()
+        }
+    }
+
     // Resize the live terminal along with its pane so the PTY receives its final rows
     // before the next input or focus event reaches the foreground program.
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
+        layoutContents()
+    }
+
+    private func layoutContents() {
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Theme.headerHeight)
         // Inset so the text clears the rounded corners.
-        terminal.frame = CGRect(x: Theme.padding, y: Theme.headerHeight, width: max(0, bounds.width - Theme.padding * 2),
-                                height: max(0, bounds.height - Theme.headerHeight - Theme.padding))
+        let top = showsHeader ? Theme.headerHeight : Theme.padding
+        terminal.frame = CGRect(x: Theme.padding, y: top, width: max(0, bounds.width - Theme.padding * 2),
+                                height: max(0, bounds.height - top - Theme.padding))
     }
 
     /// One Character per cell; emoji and other non-BMP characters resolved through the terminal.
@@ -256,7 +270,7 @@ final class PaneView: NSView, @preconcurrency LocalProcessTerminalViewDelegate {
 
     private func updateFocusLook() {
         layer?.borderColor = (markedForClosing ? Theme.danger : isFocused ? Theme.accent : Theme.borderIdle).cgColor
-        layer?.borderWidth = markedForClosing ? 2 : isFocused ? 1.5 : 1
+        layer?.borderWidth = markedForClosing ? 2 : showsHeader ? (isFocused ? 1.5 : 1) : 0
         header.focused = isFocused
     }
 

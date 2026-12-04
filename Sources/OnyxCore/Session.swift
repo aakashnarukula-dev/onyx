@@ -42,11 +42,13 @@ public struct SessionState: Codable, Equatable, Sendable {
         public var frame: [Double]  // x, y, width, height
         public var panes: [Pane]
         public var columns: [Int]?
+        public var selectedTab: Int?  // nil means pane view
 
-        public init(frame: [Double], panes: [Pane], columns: [Int]? = nil) {
+        public init(frame: [Double], panes: [Pane], columns: [Int]? = nil, selectedTab: Int? = nil) {
             self.frame = frame
             self.panes = panes
             self.columns = columns
+            self.selectedTab = selectedTab
         }
     }
 
