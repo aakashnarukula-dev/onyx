@@ -473,6 +473,41 @@ extension AppDelegate {
         precondition(source.panes[0] === pane && source.grid.insertionIndex == nil, "Drop must honor insertion order and clear preview")
         alive()
 
+        func stackBelow(_ dragged: PaneView, _ target: PaneView, columns: [Int]) {
+            let panes = source.panes
+            let pids = panes.map { $0.terminal.process.shellPid }
+            let start = dragged.header.convert(CGPoint(x: 60, y: 10), to: nil)
+            let frame = target.frame
+            // A point in the lower half, above the old bottom-quarter drop zone.
+            let drop = source.grid.convert(CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.4), to: nil)
+            send(.leftMouseDown, start, in: window)
+            send(.leftMouseDragged, drop, in: window)
+            precondition(target.frame.height < frame.height, "Drag preview must make room below its target")
+            send(.leftMouseUp, drop, in: window)
+            precondition(source.grid.columnCounts == columns && windowControllers.count == 1,
+                         "Dropping on the lower half must stack panes in the same window")
+            precondition(dragged.frame.minX == target.frame.minX && dragged.frame.width == target.frame.width
+                         && dragged.frame.maxY < target.frame.minY, "Dragged pane must sit directly below its target")
+            precondition(panes.map { $0.terminal.process.shellPid } == pids
+                         && panes.allSatisfy { $0.terminal.process.running }, "Stacking must preserve every shell")
+        }
+
+        stackBelow(other, pane, columns: [2])
+        source.grid.restoreColumns([1, 1])
+        source.addPane(assistant: settings.assistant)
+        await pause()
+        let right = source.panes[2]
+        stackBelow(right, other, columns: [1, 2])
+        precondition(pane.frame.height > other.frame.height && pane.frame.maxX < other.frame.minX,
+                     "Left pane must stay full height beside the right stack")
+        source.grid.restoreColumns([1, 1, 1])
+        stackBelow(right, pane, columns: [2, 1])
+        precondition(other.frame.height > pane.frame.height && pane.frame.maxX < other.frame.minX,
+                     "Right pane must stay full height beside the left stack")
+        stackBelow(right, other, columns: [1, 2])
+        source.close(right)
+        report(dir, "PASS: lower-half drops stack two panes, or stack on either side with three panes")
+
         // Three-pane geometry: crossing content and returning onto a lower header reorders.
         source.addPane(assistant: settings.assistant)
         source.grid.restoreColumns([2, 1])  // Explicit custom stack, independent of the default layout.

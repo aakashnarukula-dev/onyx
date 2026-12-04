@@ -305,13 +305,14 @@ final class GridView: NSView {
             hypot(m.slots[$0].midX - p.x, m.slots[$0].midY - p.y) < hypot(m.slots[$1].midX - p.x, m.slots[$1].midY - p.y)
         } ?? m.from
         let slot = m.slots[target]
+        let targetIsFullHeight = columns.indices.contains { columns[$0] == 1 && columnRange($0).first == target }
+        let lowerDropY = targetIsFullHeight ? slot.midY : slot.minY + slot.height * 0.25
         var edge: GridLayout.DropEdge = .center
         // In a three-column grid, a lower pane can move directly into another column's vacant lower slot.
-        if columns.count == 3,
-           columns.indices.contains(where: { columns[$0] == 2 && columnRange($0).last == m.from }),
-           columns.indices.contains(where: { columns[$0] == 1 && columnRange($0).first == target }) {
+        if targetIsFullHeight, columns.count == 3,
+           columns.indices.contains(where: { columns[$0] == 2 && columnRange($0).last == m.from }) {
             edge = .below
-        } else if p.y < slot.minY + slot.height * 0.25 { edge = .below }
+        } else if p.y < lowerDropY { edge = .below }
         else if p.y > slot.maxY - slot.height * 0.25 && p.y < slot.maxY - Theme.headerHeight { edge = .above }
         var plan = GridLayout.dropping(from: m.from, onto: target, edge: edge, columns: columns)
         var frames = frames(for: plan.columns)
