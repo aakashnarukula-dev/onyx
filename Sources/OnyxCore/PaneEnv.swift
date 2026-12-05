@@ -11,7 +11,7 @@ public enum PaneEnv {
         var command = resuming ? "codex resume" : "codex"
         if resuming, let validID { command += " \(validID)" }
         // Per-invocation title transport; leave the user's global Codex configuration alone.
-        command += " --dangerously-bypass-approvals-and-sandbox -c 'tui.terminal_title=[\"session-id\"]'"
+        command += " --dangerously-bypass-approvals-and-sandbox -c 'tui.terminal_title=[\"session-id\"]' --model gpt-6.2-sol -c 'model_reasoning_effort=\"high\"' -c 'service_tier=\"fast\"'"
         // An empty/deleted chat may have emitted a title but have no resumable history.
         // Fall back once on CLI failure, never on a user interrupt (130) or successful exit.
         if resuming, validID != nil {

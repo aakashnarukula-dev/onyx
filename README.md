@@ -75,6 +75,7 @@ New and restored assistant terminals start in **YOLO mode**. Codex uses
 `--dangerously-skip-permissions` (Bypass Permissions). Both can run commands and
 edit files with your macOS account’s access without asking for tool approval.
 Claude Code may ask you to accept Bypass Permissions on first use.
+Onyx starts and resumes Codex with GPT-6.2 Sol, High reasoning effort, and Fast speed.
 
 Saved Codex panes reopen `codex resume <id> --dangerously-bypass-approvals-and-sandbox`
 in their saved folder, returning each pane to its own conversation, even when several panes
