@@ -290,7 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WindowControllerDelega
         let launch = PaneEnv.launch(shell: shell, firstCommand: DebugHooks.paneCommand ?? command,
                                     zdotdir: zshDir, userZdotdir: base["ZDOTDIR"])
         pane.start(shell: shell, args: launch.args, execName: launch.execName,
-                   env: PaneEnv.build(base: base).merging(launch.env) { _, new in new })
+                   env: PaneEnv.build(base: base, assistant: selected).merging(launch.env) { _, new in new })
         return pane
     }
 

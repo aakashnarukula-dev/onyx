@@ -29,11 +29,14 @@ public enum PaneEnv {
     }
 
     /// `locale` is the user's region identifier (e.g. "en_IN"), used for LANG when none is set.
-    public static func build(base: [String: String], locale: String? = Locale.current.identifier) -> [String: String] {
+    public static func build(base: [String: String], locale: String? = Locale.current.identifier,
+                             assistant: Assistant? = nil) -> [String: String] {
         var env = base
         for k in env.keys where isLauncherVar(k) { env[k] = nil }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
+        // Codex uses terminal colors to distinguish its composer and submitted prompts.
+        if assistant == .codex { env.removeValue(forKey: "NO_COLOR") }
         env["TERM_PROGRAM"] = "Onyx"
         // Finder-launched apps get no LANG; Terminal.app derives one from the region.
         if env["LANG"]?.isEmpty ?? true {

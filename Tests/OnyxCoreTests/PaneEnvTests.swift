@@ -119,6 +119,15 @@ struct PaneEnvTests {
         }
     }
 
+    @Test func codexPanesEnableColorForTheComposerAndTranscript() {
+        let base = ["NO_COLOR": "1"]
+        let codex = PaneEnv.build(base: base, assistant: .codex)
+        #expect(codex["NO_COLOR"] == nil)
+        #expect(codex["COLORTERM"] == "truecolor")
+        #expect(PaneEnv.build(base: base, assistant: .claude)["NO_COLOR"] == "1")
+        #expect(PaneEnv.build(base: base)["NO_COLOR"] == "1")
+    }
+
     @Test func loginShellFallsBackToZsh() {
         #expect(PaneEnv.loginShell(passwdShell: nil) == "/bin/zsh")
         #expect(PaneEnv.loginShell(passwdShell: "/bin/bash") == "/bin/bash")
