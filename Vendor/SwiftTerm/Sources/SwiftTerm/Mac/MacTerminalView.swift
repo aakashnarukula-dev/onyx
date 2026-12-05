@@ -207,6 +207,11 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     private var findBarOptions: SearchOptions = SearchOptions()
     var debug: TerminalDebugView?
     var pendingDisplay: Bool = false
+    private let synchronizedRenderLock = NSLock()
+    private var savedRenderFrame: (buffer: Buffer, isAlternate: Bool)?
+    var synchronizedRenderFrame: (buffer: Buffer, isAlternate: Bool)? {
+        synchronizedRenderLock.withLock { savedRenderFrame }
+    }
     var textBlinkVisible = true
     var textBlinkTimer: Timer?
     var textBlinkObservers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -1253,6 +1258,28 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         drawTerminalContents (dirtyRect: dirtyRect, context: currentContext, bufferOffset: terminal.displayBuffer.yDisp)
     }
     
+    func updateSynchronizedRenderFrame(source: Terminal, active: Bool) {
+        let buffer = source.displayBuffer
+        guard active, !isUsingMetalRenderer, buffer.yDisp < buffer.lines.count else {
+            synchronizedRenderLock.withLock { savedRenderFrame = nil }
+            return
+        }
+
+        // AppKit can call draw during live resize even while display updates are paused.
+        // Copy the visible rows and any wrapped rows needed to resolve their BiDi layout.
+        let visibleRows = buffer.yDisp...min(buffer.yDisp + buffer.rows, buffer.lines.count - 1)
+        let rows = TerminalBidi.renderingDependencyRange(
+            rows: visibleRows, buffer: buffer, maximumRows: source.options.maximumBidiParagraphRows)
+        let snapshot = Buffer(cols: buffer.cols, rows: buffer.rows, tabStopWidth: source.options.tabStopWidth,
+                              scrollback: max(0, rows.upperBound + 1 - buffer.rows))
+        snapshot.yDisp = buffer.yDisp
+        snapshot.lines.count = rows.upperBound + 1
+        for row in rows {
+            snapshot.lines[row] = BufferLine(from: buffer.lines[row])
+        }
+        synchronizedRenderLock.withLock { savedRenderFrame = (snapshot, source.isDisplayBufferAlternate) }
+    }
+
     public override func cursorUpdate(with event: NSEvent)
     {
         NSCursor.iBeam.set ()
@@ -1282,7 +1309,9 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
 #else
         needsDisplay = true
 #endif
-        updateCursorPosition()
+        if !terminal.synchronizedOutputActive {
+            updateCursorPosition()
+        }
     }
 
     public override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -3327,6 +3356,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     }
     
     open func showCursor(source: Terminal) {
+        guard !source.synchronizedOutputActive else { return }
         if useMetalRenderer {
             queueMetalDisplay()
             return
@@ -3337,6 +3367,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     }
 
     open func hideCursor(source: Terminal) {
+        guard !source.synchronizedOutputActive else { return }
         if useMetalRenderer {
             queueMetalDisplay()
             return

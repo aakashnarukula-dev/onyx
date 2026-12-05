@@ -6750,7 +6750,7 @@ open class Terminal {
         if newCols == self.cols && newRows == self.rows {
             return
         }
-        endSynchronizedOutput ()
+        // A PTY resize can arrive between the clear and repaint of a synchronized frame.
         let oldCols = self.cols
         resizeBuffers(newColumns: newCols, newRows: newRows)
         self.cols = newCols

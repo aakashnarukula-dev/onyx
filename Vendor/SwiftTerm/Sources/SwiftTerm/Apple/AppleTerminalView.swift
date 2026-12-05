@@ -765,6 +765,9 @@ extension TerminalView {
 
     public func synchronizedOutputChanged (source: Terminal, active: Bool)
     {
+        #if os(macOS)
+        updateSynchronizedRenderFrame(source: source, active: active)
+        #endif
         if !active {
             updateScroller()
             queuePendingDisplay()
@@ -1048,8 +1051,9 @@ extension TerminalView {
     //
     // Given a line of text with attributes, returns column-aware segments that can be drawn later.
     //
-    func buildAttributedString (row: Int, line: BufferLine, cols: Int) -> ViewLineInfo
+    func buildAttributedString (row: Int, line: BufferLine, buffer: Buffer) -> ViewLineInfo
     {
+        let cols = buffer.cols
         var segments: [ViewLineSegment] = []
         let selectionColumns = selectedColumnsRange(row: row, cols: cols)
         var col = 0
@@ -1057,7 +1061,7 @@ extension TerminalView {
 
         // The layout uses the complete soft-wrapped paragraph. Pure LTR
         // paragraphs use the unchanged logical path.
-        let bidiLayout = TerminalBidi.layout(row: row, buffer: terminal.displayBuffer,
+        let bidiLayout = TerminalBidi.layout(row: row, buffer: buffer,
                                              cols: cols, terminal: terminal,
                                              font: fontSet.normal,
                                              hostPolicy: bidiHostPolicy)
@@ -1767,7 +1771,15 @@ extension TerminalView {
         let lineDescent = CTFontGetDescent(fontSet.normal)
         let lineLeading = CTFontGetLeading(fontSet.normal)
         let yOffset = ceil(lineDescent+lineLeading)
+        #if os(macOS)
+        let snapshot = synchronizedRenderFrame
+        let displayBuffer = snapshot?.buffer ?? terminal.displayBuffer
+        let bufferOffset = displayBuffer.yDisp
+        let isAltBuffer = snapshot?.isAlternate ?? terminal.isCurrentBufferAlternate
+        #else
         let displayBuffer = terminal.displayBuffer
+        let isAltBuffer = terminal.isCurrentBufferAlternate
+        #endif
 
         func calcLineOffset (forRow: Int) -> CGFloat {
             cellDimension.height * CGFloat (forRow-bufferOffset+1)
@@ -1788,10 +1800,10 @@ extension TerminalView {
         let cellHeight = cellDimension.height
         let boundsMaxY = bounds.maxY
         let firstRow = displayBuffer.yDisp+Int ((boundsMaxY-dirtyRect.maxY)/cellHeight)
-        let lastRow = displayBuffer.yDisp+Int((boundsMaxY-dirtyRect.minY)/cellHeight)
+        let dirtyLastRow = displayBuffer.yDisp+Int((boundsMaxY-dirtyRect.minY)/cellHeight)
+        let lastRow = snapshot == nil ? dirtyLastRow : min(dirtyLastRow, displayBuffer.yDisp + displayBuffer.rows)
         #endif
 
-        let isAltBuffer = terminal.isCurrentBufferAlternate
         var virtualPlacementsByImageId: [UInt32: [KittyPlacementRecord]] = [:]
         if !terminal.kittyGraphicsState.placementsByKey.isEmpty {
             for record in terminal.kittyGraphicsState.placementsByKey.values where record.isVirtual && record.isAlternateBuffer == isAltBuffer {
@@ -1810,6 +1822,7 @@ extension TerminalView {
         context.clear(dirtyRect)
         #endif
 
+        guard firstRow <= lastRow else { return }
         for row in firstRow...lastRow {
             if row < 0 {
                 continue
@@ -1871,7 +1884,7 @@ extension TerminalView {
             } 
             #endif
             let line = displayBuffer.lines [row]
-            let lineInfo = buildAttributedString(row: row, line: line, cols: displayBuffer.cols)
+            let lineInfo = buildAttributedString(row: row, line: line, buffer: displayBuffer)
             let rowBase = lineOrigin.y + cellDimension.height
             var underTextImages: [AppleImage] = []
             var overTextKittyImages: [AppleImage] = []

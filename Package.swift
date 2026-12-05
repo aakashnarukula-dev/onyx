@@ -16,6 +16,9 @@ let package = Package(
             name: "Onyx",
             dependencies: ["OnyxCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
         ),
-        .testTarget(name: "OnyxCoreTests", dependencies: ["OnyxCore"]),
+        .testTarget(
+            name: "OnyxCoreTests",
+            dependencies: ["OnyxCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
+        ),
     ]
 )
